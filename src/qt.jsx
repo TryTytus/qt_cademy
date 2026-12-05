@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-import starter from '../compiler/main.cpp?raw'
+import { lessons } from './lessons.jsx'
 import './qt.css'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
@@ -22,7 +22,26 @@ async function request(path, options) {
   return data
 }
 
-export default function QtLesson() {
+export default function QtLab() {
+  const [lessonIndex, setLessonIndex] = useState(0)
+  const [planOpen, setPlanOpen] = useState(false)
+  const [taskOpen, setTaskOpen] = useState(false)
+  const drafts = useRef(new Map())
+  const lesson = lessons[lessonIndex]
+
+  return <div className="lab">
+    <header className="lab-header">
+      <div className="lab-brand"><b aria-hidden="true">Qt</b> Widgets Lab</div>
+      <span className="lab-platform">C++ / WebAssembly</span>
+    </header>
+    <LessonWorkspace key={lesson.id} lesson={lesson} lessonIndex={lessonIndex}
+      selectLesson={setLessonIndex} drafts={drafts.current}
+      planOpen={planOpen} togglePlan={() => setPlanOpen(open => !open)}
+      taskOpen={taskOpen} toggleTask={() => setTaskOpen(open => !open)} />
+  </div>
+}
+
+function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, planOpen, togglePlan, taskOpen, toggleTask }) {
   const host = useRef(null)
   const editor = useRef(null)
   const running = useRef(false)
@@ -32,15 +51,14 @@ export default function QtLesson() {
   const [timing, setTiming] = useState('')
   const [diagnostic, setDiagnostic] = useState('')
   const [preview, setPreview] = useState(null)
-  const [empty, setEmpty] = useState(false)
+  const [empty, setEmpty] = useState(() => !(drafts.get(lesson.id) ?? lesson.source).trim())
   const [revision, setRevision] = useState(1)
   const busy = phase === 'queued' || phase === 'building'
 
   useEffect(() => {
-    document.title = 'Licznik kliknięć · Qt Lab'
-    document.body.classList.add('qt-body')
+    document.title = `${lesson.title} · Qt Lab`
     const view = monaco.editor.create(host.current, {
-      value: starter, language: 'cpp', theme: 'vs-dark', automaticLayout: true,
+      value: drafts.get(lesson.id) ?? lesson.source, language: 'cpp', theme: 'vs-dark', automaticLayout: true,
       ariaLabel: 'Kod C++ w pliku main.cpp', minimap: { enabled: false },
       fontSize: 13, lineHeight: 21, lineNumbersMinChars: 3, tabSize: 4,
       scrollBeyondLastLine: false, folding: false, padding: { top: 14 },
@@ -48,8 +66,10 @@ export default function QtLesson() {
     editor.current = view
     const model = view.getModel()
     const subscription = view.onDidChangeModelContent(() => {
+      const source = model.getValue()
+      drafts.set(lesson.id, source)
       setRevision(model.getVersionId())
-      setEmpty(!view.getValue().trim())
+      setEmpty(!source.trim())
       monaco.editor.setModelMarkers(model, 'compiler', [])
     })
     return () => {
@@ -57,9 +77,8 @@ export default function QtLesson() {
       subscription.dispose()
       view.dispose()
       model.dispose()
-      document.body.classList.remove('qt-body')
     }
-  }, [])
+  }, [drafts, lesson])
 
   async function run(mode) {
     if (running.current || !editor.current) return
@@ -81,6 +100,7 @@ export default function QtLesson() {
       })
       let result = job
       for (;;) {
+        signal.throwIfAborted()
         if (result.state === 'failed') {
           const match = result.diagnostics.match(/main\.cpp:(\d+):(\d+): (?:fatal )?error: ([^\n]+)/)
           if (match && model.getVersionId() === version) {
@@ -112,19 +132,44 @@ export default function QtLesson() {
     }
   }
 
-  return <div className="lab">
-    <header className="lab-header"><div className="lab-brand"><b aria-hidden="true">Qt</b> Widgets Lab</div>
-      <span className="lab-platform">C++ / WebAssembly</span></header>
-    <main className="lab-main">
-      <div className="lesson-intro"><div><div className="lesson-id">Lekcja 01</div>
-        <h1>Licznik kliknięć</h1>
-        <p>Zmień <code>count += 1</code> na <code>count += 2</code>. Uruchom program i kliknij „Dodaj” w podglądzie.</p>
-      </div><div className="build-actions">
+  return <>
+    <div className="lab-toolbar">
+      <div className="sidebar-actions">
+        <button type="button" className="sidebar-toggle" aria-expanded={planOpen} aria-controls="lesson-plan" onClick={togglePlan}>
+          Plan lekcji
+        </button>
+        <button type="button" className="sidebar-toggle" aria-expanded={taskOpen} aria-controls="lesson-task" onClick={toggleTask}>
+          Zadanie
+        </button>
+      </div>
+      <div className="lesson-heading">
+        <span className="lesson-id">Lekcja {lessonIndex + 1} z {lessons.length}</span>
+        <h1>{lesson.title}</h1>
+      </div>
+      <div className="build-actions">
         <button className="lab-run" onClick={() => run('docker')} disabled={busy || empty} title="Kompiluj w Dockerze">
           <span aria-hidden="true">▷</span> {busy && activeMode === 'docker' ? 'Budowanie…' : 'Uruchom'}</button>
         <button className="lab-run fast-run" onClick={() => run('fast')} disabled={busy || empty} title="Kompiluj lokalnie na Macu">
           {busy && activeMode === 'fast' ? 'Budowanie…' : 'Szybki build'}</button>
-      </div></div>
+      </div>
+    </div>
+    <main className="lab-workspace">
+      <aside className="lab-sidebar plan-sidebar" id="lesson-plan" aria-labelledby="plan-title" hidden={!planOpen}>
+        <h2 id="plan-title">Plan lekcji</h2>
+        <nav aria-labelledby="plan-title">
+          <ol className="lesson-list">
+            {lessons.map((item, index) => <li key={item.id}>
+              <button type="button" aria-current={index === lessonIndex ? 'step' : undefined}
+                autoFocus={planOpen && index === lessonIndex}
+                onClick={() => selectLesson(index)}>{item.title}</button>
+            </li>)}
+          </ol>
+        </nav>
+      </aside>
+      <aside className="lab-sidebar task-sidebar" id="lesson-task" aria-labelledby="task-title" hidden={!taskOpen}>
+        <h2 id="task-title">Zadanie</h2>
+        {lesson.task}
+      </aside>
       <div className="lab-panes">
         <section className="lab-pane"><header><h2>Edytor</h2><span>main.cpp</span></header>
           <div className="editor-host" ref={host} /></section>
@@ -134,14 +179,16 @@ export default function QtLesson() {
             ? <iframe key={preview.run} title="Skompilowana aplikacja Qt" sandbox="allow-scripts allow-same-origin" src={preview.url} />
             : <div className="preview-empty"><div className="window-icon" aria-hidden="true"><i /></div>
               <strong>{busy ? 'Trwa budowanie aplikacji' : 'Tu pojawi się aplikacja'}</strong>
-              <span>{busy ? 'Podgląd otworzy się po kompilacji.' : 'Kliknij „Uruchom”, aby skompilować main.cpp.'}</span></div>}</div>
+              <span>{busy ? 'Podgląd otworzy się po kompilacji.' : 'Skompiluj main.cpp, aby otworzyć podgląd.'}</span></div>}</div>
           {preview && (revision !== preview.version || phase === 'failed') &&
             <div className="previous">Podgląd ostatniej udanej kompilacji.</div>}
         </section>
       </div>
-      <section className="build-log"><h2>Wynik kompilacji</h2>
-        <span className={'phase ' + phase} role="status">{phases[phase]}{timing && ` · ${timing}`}</span>
-        {diagnostic && <pre role="alert">{diagnostic}</pre>}
-      </section>
-    </main></div>
+    </main>
+    <section className="build-log" aria-labelledby="build-result">
+      <h2 id="build-result">Wynik kompilacji</h2>
+      <span className={'phase ' + phase} role="status">{phases[phase]}{timing && ` · ${timing}`}</span>
+      {diagnostic && <pre role="alert" tabIndex={0}>{diagnostic}</pre>}
+    </section>
+  </>
 }

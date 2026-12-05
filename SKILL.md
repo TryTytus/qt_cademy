@@ -1,3 +1,5 @@
+
+NIE UZYWAJ GO!!!!
 ---
 name: frontend-playwright-qa
 description: Weryfikuj każdą zmianę frontendu w działającej aplikacji za pomocą Playwright MCP. Otwórz zmienioną stronę, przeklikaj wdrożoną funkcję i zapisz raport Markdown z wynikami i rzeczami do poprawy.
