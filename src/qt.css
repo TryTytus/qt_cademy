@@ -1,0 +1,43 @@
+body.qt-body { line-height: 1.5; margin: 0; padding: 0; background: #f3f5f0; color: #172620; font-family: Inter, system-ui, sans-serif; }
+.lab { min-height: 100vh; }
+.lab-header { display: flex; align-items: center; justify-content: space-between; padding: 12px clamp(18px, 4vw, 64px); border-bottom: 1px solid #c9d1c8; background: #fafbf8; }
+.lab-brand { display: flex; gap: 12px; align-items: center; font-weight: 720; font-size: 19px; letter-spacing: -.04em; }
+.lab-brand b { display: grid; place-items: center; width: 35px; height: 32px; border-radius: 6px; background: #c0ef85; color: #203624; font-size: 21px; }
+.lab-platform, .lesson-id, .lab-pane header span, .phase, .build-log pre { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+.lab-platform { font-size: 12px; color: #496051; }
+.lab-main { box-sizing: border-box; margin: 0 auto; max-width: 1520px; padding: clamp(24px, 4vw, 62px); border: none; border-radius: 0; background: transparent; }
+.lesson-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 24px; }
+.lesson-id { color: #4a6554; font-size: 12px; margin-bottom: 8px; }
+.lab h1 { margin: 0; font-size: clamp(28px, 4vw, 48px); line-height: 1.1; }
+.lab h1 { letter-spacing: -.04em; }
+.lab p { margin: 10px 0 0; color: #425549; }
+.lab code { font-size: .9em; background: #e4ebdf; padding: 2px 4px; border-radius: 4px; }
+.lab-run { cursor: pointer; min-height: 44px; border: 0; font: inherit; display: flex; gap: 9px; align-items: center; padding: 0 20px; border-radius: 7px; background: #183e31; color: white; font-weight: 650; }
+.lab-run:hover:enabled { background: #275b48; }
+.lab-run:disabled { cursor: default; background: #d7dfd3; color: #526357; }
+.lab-panes { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; }
+.lab-pane { overflow: hidden; min-width: 0; display: flex; flex-direction: column; border: 1px solid #c8d0c6; border-radius: 9px; background: #fafbf8; }
+.lab-pane header { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; border-bottom: 1px solid #d5dbd2; }
+.lab h2 { margin: 0; font-size: 15px; }
+.lab-pane header span { font-size: 12px; color: #58675e; }
+.editor-host { height: clamp(390px, 56vh, 620px); min-width: 0; background: #1e1e1e; }
+.editor-host button { min-height: 0; }
+.preview-area { position: relative; flex: 1; min-height: 280px; display: grid; place-items: center; background: radial-gradient(#cfd9cb 1px, transparent 1px) 0 0 / 16px 16px; }
+.preview-area iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
+.preview-empty { display: grid; justify-items: center; text-align: center; padding: 24px; gap: 6px; background: #fafbf8; border: 1px solid #dce1d8; border-radius: 8px; }
+.preview-empty span, .previous { font-size: 13px; color: #526458; }
+.window-icon { width: 36px; height: 26px; border: 2px solid #809985; border-radius: 4px; margin-bottom: 9px; }
+.window-icon i { display: block; height: 7px; border-bottom: 2px solid #809985; }
+.previous { padding: 7px 12px; }
+.build-log { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; padding: 16px; margin-top: 14px; border: 1px solid #c8d0c6; border-radius: 8px; background: #fafbf8; }
+.phase { font-size: 12px; color: #435c4b; }
+.phase::before { content: ''; display: inline-block; margin-right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #7d9785; }
+.phase.failed::before { background: #bb3535; }
+.phase.building::before, .phase.queued::before { background: #cb8c30; }
+.build-log pre { flex-basis: 100%; overflow: auto; max-height: 250px; margin: 0; padding: 12px; background: #fff3ef; color: #852b20; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+@media (max-width: 760px) {
+  .lab-panes { grid-template-columns: 1fr; }
+  .lesson-intro { align-items: flex-start; flex-direction: column; }
+  .editor-host { height: 360px; }
+  .lab-main { padding: 24px 14px; }
+}
