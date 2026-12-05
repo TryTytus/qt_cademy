@@ -41,3 +41,6 @@ body.qt-body { line-height: 1.5; margin: 0; padding: 0; background: #f3f5f0; col
   .editor-host { height: 360px; }
   .lab-main { padding: 24px 14px; }
 }
+.build-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+.fast-run { color: #193819; background: #c0ef85; }
+.fast-run:hover:enabled { color: #193819; background: #addd74; }

@@ -13,11 +13,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from server import fast
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("QT_LAB_DATA", ROOT / ".qt-lab")).resolve()
 IMAGE = "qt-lab-compiler:6.8.3"
-ASSETS = {"lesson.html", "lesson.js", "lesson.wasm", "qtlogo.svg", "qtloader.js"}
+ASSETS = fast.ASSETS
 PORT = 8000
 PREVIEW_PORT = 8001
 ORIGINS = {f"http://{host}:{port}" for host in ("127.0.0.1", "localhost")
@@ -93,10 +94,11 @@ def expire(db):
         db.execute("DELETE FROM builds WHERE id=?", (build_id,))
 
 
-async def work(db, signal):
+async def work(db, signal, mode):
     while True:
         expire(db)
-        row = db.execute("SELECT id, source FROM builds WHERE state='queued' ORDER BY created LIMIT 1").fetchone()
+        row = db.execute("SELECT id, source FROM builds WHERE state='queued' AND mode=? ORDER BY created LIMIT 1",
+                         (mode,)).fetchone()
         if row is None:
             signal.clear()
             with suppress(TimeoutError):
@@ -105,7 +107,10 @@ async def work(db, signal):
         build_id, source = row
         db.execute("UPDATE builds SET state='building' WHERE id=?", (build_id,))
         try:
-            await compile_source(build_id, source, DATA / build_id)
+            if mode == "fast":
+                await fast.compile_source(source, DATA / build_id)
+            else:
+                await compile_source(build_id, source, DATA / build_id)
         except Exception as error:
             diagnostic = "Przekroczono czas kompilacji." if isinstance(error, TimeoutError) else str(error)
             shutil.rmtree(DATA / build_id, ignore_errors=True)
@@ -121,16 +126,22 @@ async def lifespan(app):
     db.execute("""CREATE TABLE IF NOT EXISTS builds (
         id TEXT PRIMARY KEY, created REAL, source TEXT, state TEXT, log TEXT DEFAULT ''
     )""")
+    columns = {row[1] for row in db.execute("PRAGMA table_info(builds)")}
+    if "mode" not in columns:
+        db.execute("ALTER TABLE builds ADD COLUMN mode TEXT NOT NULL DEFAULT 'docker'")
+    if "cache_key" not in columns:
+        db.execute("ALTER TABLE builds ADD COLUMN cache_key TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS build_cache ON builds(cache_key, state)")
     db.execute("UPDATE builds SET state='failed', log='Serwer przerwał kompilację.', source='' WHERE state='building'")
     app.state.db = db
-    app.state.signal = asyncio.Event()
-    worker = asyncio.create_task(work(db, app.state.signal))
+    app.state.signals = {mode: asyncio.Event() for mode in ("docker", "fast")}
+    workers = [asyncio.create_task(work(db, signal, mode)) for mode, signal in app.state.signals.items()]
     try:
         yield
     finally:
-        worker.cancel()
-        with suppress(asyncio.CancelledError):
-            await worker
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
         db.close()
 
 
@@ -141,6 +152,7 @@ for app in (api, preview):
 
 
 @api.post("/api/builds", status_code=202)
+@api.post("/api/builds/fast", status_code=202)
 async def submit(request: Request):
     if request.headers.get("origin") not in ORIGINS | {None}:
         raise HTTPException(403, "Niedozwolone źródło żądania.")
@@ -159,11 +171,27 @@ async def submit(request: Request):
     except (ValueError, KeyError, TypeError, RecursionError):
         raise HTTPException(422, "Podaj kod C++ o rozmiarze do 64 KiB.") from None
     db = api.state.db
-    if db.execute("SELECT count(*) FROM builds WHERE state IN ('queued','building')").fetchone()[0] >= 5:
+    mode = "fast" if request.url.path == "/api/builds/fast" else "docker"
+    cache_key = None
+    if mode == "fast":
+        try:
+            cache_key = fast.source_key(source)
+        except RuntimeError as err:
+            raise HTTPException(503, str(err)) from None
+        row = db.execute("""SELECT id,state FROM builds WHERE cache_key=? AND mode='fast'
+                            AND state IN ('queued','building','succeeded') AND created>?
+                            ORDER BY created DESC LIMIT 1""", (cache_key, time.time() - 3600)).fetchone()
+        if row and row[1] in ("queued", "building"):
+            return {"buildId": row[0], "state": row[1]}
+        if row and all((DATA / row[0] / name).is_file() for name in ASSETS):
+            db.execute("UPDATE builds SET created=? WHERE id=?", (time.time(), row[0]))
+            return {"buildId": row[0], "cached": True, **await status(UUID(row[0]))}
+    if db.execute("SELECT count(*) FROM builds WHERE mode=? AND state IN ('queued','building')", (mode,)).fetchone()[0] >= 5:
         raise HTTPException(429, "Kolejka jest pełna. Spróbuj ponownie za chwilę.")
     build_id = str(uuid4())
-    db.execute("INSERT INTO builds (id,created,source,state) VALUES (?,?,?,'queued')", (build_id, time.time(), source))
-    api.state.signal.set()
+    db.execute("INSERT INTO builds (id,created,source,state,mode,cache_key) VALUES (?,?,?,'queued',?,?)",
+               (build_id, time.time(), source, mode, cache_key))
+    api.state.signals[mode].set()
     return {"buildId": build_id, "state": "queued"}
 
 
@@ -182,6 +210,7 @@ async def artifact(build_id: UUID, filename: str):
     if filename not in ASSETS or path.is_symlink() or not path.is_file():
         raise HTTPException(404)
     return FileResponse(path, headers={"X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=3600, immutable",
         "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; "
         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors " + " ".join(sorted(ORIGINS))})

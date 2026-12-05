@@ -28,6 +28,8 @@ export default function QtLesson() {
   const running = useRef(false)
   const controller = useRef(null)
   const [phase, setPhase] = useState('idle')
+  const [activeMode, setActiveMode] = useState(null)
+  const [timing, setTiming] = useState('')
   const [diagnostic, setDiagnostic] = useState('')
   const [preview, setPreview] = useState(null)
   const [empty, setEmpty] = useState(false)
@@ -59,23 +61,26 @@ export default function QtLesson() {
     }
   }, [])
 
-  async function run() {
+  async function run(mode) {
     if (running.current || !editor.current) return
     running.current = true
     controller.current = new AbortController()
     const { signal } = controller.current
     const model = editor.current.getModel()
     const version = model.getVersionId()
+    const started = performance.now()
+    setActiveMode(mode)
+    setTiming('')
     setPhase('queued')
     setDiagnostic('')
     monaco.editor.setModelMarkers(model, 'compiler', [])
     try {
-      const job = await request('/api/builds', {
+      const job = await request(mode === 'fast' ? '/api/builds/fast' : '/api/builds', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ source: model.getValue() }), signal,
       })
+      let result = job
       for (;;) {
-        const result = await request('/api/builds/' + job.buildId, { signal })
         if (result.state === 'failed') {
           const match = result.diagnostics.match(/main\.cpp:(\d+):(\d+): (?:fatal )?error: ([^\n]+)/)
           if (match && model.getVersionId() === version) {
@@ -90,10 +95,12 @@ export default function QtLesson() {
         }
         setPhase(result.state)
         if (result.state === 'succeeded') {
-          setPreview({ url: result.previewUrl, version, id: job.buildId })
+          setTiming(`${((performance.now() - started) / 1000).toLocaleString('pl-PL', {maximumFractionDigits: 2})} s${job.cached ? ' · z pamięci podręcznej' : ''}`)
+          setPreview(previous => ({ url: result.previewUrl, version, id: job.buildId, run: (previous?.run ?? 0) + 1 }))
           break
         }
-        await new Promise(resolve => setTimeout(resolve, 600))
+        await new Promise(resolve => setTimeout(resolve, mode === 'fast' ? 150 : 600))
+        result = await request('/api/builds/' + job.buildId, { signal })
       }
     } catch (error) {
       if (!signal.aborted) {
@@ -112,15 +119,19 @@ export default function QtLesson() {
       <div className="lesson-intro"><div><div className="lesson-id">Lekcja 01</div>
         <h1>Licznik kliknięć</h1>
         <p>Zmień <code>count += 1</code> na <code>count += 2</code>. Uruchom program i kliknij „Dodaj” w podglądzie.</p>
-      </div><button className="lab-run" onClick={run} disabled={busy || empty}>
-        <span aria-hidden="true">▷</span> {busy ? 'Budowanie…' : 'Uruchom'}</button></div>
+      </div><div className="build-actions">
+        <button className="lab-run" onClick={() => run('docker')} disabled={busy || empty} title="Kompiluj w Dockerze">
+          <span aria-hidden="true">▷</span> {busy && activeMode === 'docker' ? 'Budowanie…' : 'Uruchom'}</button>
+        <button className="lab-run fast-run" onClick={() => run('fast')} disabled={busy || empty} title="Kompiluj lokalnie na Macu">
+          {busy && activeMode === 'fast' ? 'Budowanie…' : 'Szybki build'}</button>
+      </div></div>
       <div className="lab-panes">
         <section className="lab-pane"><header><h2>Edytor</h2><span>main.cpp</span></header>
           <div className="editor-host" ref={host} /></section>
         <section className="lab-pane"><header><h2>Podgląd</h2>
           <span>{preview ? 'Build ' + preview.id.slice(0, 8) : 'Qt Widgets'}</span></header>
           <div className="preview-area">{preview
-            ? <iframe key={preview.id} title="Skompilowana aplikacja Qt" sandbox="allow-scripts allow-same-origin" src={preview.url} />
+            ? <iframe key={preview.run} title="Skompilowana aplikacja Qt" sandbox="allow-scripts allow-same-origin" src={preview.url} />
             : <div className="preview-empty"><div className="window-icon" aria-hidden="true"><i /></div>
               <strong>{busy ? 'Trwa budowanie aplikacji' : 'Tu pojawi się aplikacja'}</strong>
               <span>{busy ? 'Podgląd otworzy się po kompilacji.' : 'Kliknij „Uruchom”, aby skompilować main.cpp.'}</span></div>}</div>
@@ -129,7 +140,7 @@ export default function QtLesson() {
         </section>
       </div>
       <section className="build-log"><h2>Wynik kompilacji</h2>
-        <span className={'phase ' + phase} role="status">{phases[phase]}</span>
+        <span className={'phase ' + phase} role="status">{phases[phase]}{timing && ` · ${timing}`}</span>
         {diagnostic && <pre role="alert">{diagnostic}</pre>}
       </section>
     </main></div>
