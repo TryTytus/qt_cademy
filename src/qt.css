@@ -82,6 +82,9 @@ body {
 .plan-sidebar { grid-column: 1; grid-row: 1; width: 224px; border-right: 1px solid #c8d0c6; }
 .task-sidebar { grid-column: 3; grid-row: 1; width: 270px; border-left: 1px solid #c8d0c6; }
 .task-sidebar p { margin: 12px 0 0; color: #425549; font-size: 14px; }
+.task-sidebar h3 { margin: 16px 0 0; font-size: 14px; }
+.task-sidebar :is(ol, ul) { margin: 8px 0 0; padding-inline-start: 22px; color: #425549; font-size: 14px; }
+.task-sidebar li + li { margin-top: 6px; }
 .task-sidebar code { font-size: .9em; background: #e4ebdf; padding: 2px 4px; border-radius: 4px; }
 .lesson-list { margin: 10px 0 0; padding-left: 22px; }
 .lesson-list li + li { margin-top: 5px; }
@@ -139,3 +142,12 @@ body {
 @media (max-width: 370px) {
   .lab-run, .sidebar-toggle { padding-inline: 7px; font-size: 13px; }
 }
+
+.task-sidebar pre {
+  padding: 8px;
+  overflow-x: auto;
+  background: #e4ebdf;
+  border-radius: 4px;
+}
+
+.task-sidebar pre code { padding: 0; background: transparent; }
