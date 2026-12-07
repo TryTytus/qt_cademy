@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -132,6 +133,7 @@ async def lifespan(app):
     if "cache_key" not in columns:
         db.execute("ALTER TABLE builds ADD COLUMN cache_key TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS build_cache ON builds(cache_key, state)")
+    db.execute("CREATE TABLE IF NOT EXISTS lesson_saves (id TEXT PRIMARY KEY, source TEXT NOT NULL)")
     db.execute("UPDATE builds SET state='failed', log='Serwer przerwał kompilację.', source='' WHERE state='building'")
     app.state.db = db
     app.state.signals = {mode: asyncio.Event() for mode in ("docker", "fast")}
@@ -151,11 +153,13 @@ for app in (api, preview):
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
-@api.post("/api/builds", status_code=202)
-@api.post("/api/builds/fast", status_code=202)
-async def submit(request: Request):
+def check_origin(request):
     if request.headers.get("origin") not in ORIGINS | {None}:
         raise HTTPException(403, "Niedozwolone źródło żądania.")
+
+
+async def read_source(request, *, allow_empty=False):
+    check_origin(request)
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         raise HTTPException(415, "Wymagany JSON.")
     body = bytearray()
@@ -166,10 +170,46 @@ async def submit(request: Request):
     try:
         payload = json.loads(body)
         source = payload["source"]
-        if not isinstance(source, str) or not source.strip() or len(source.encode()) > MAX_SOURCE:
+        if not isinstance(source, str) or len(source.encode()) > MAX_SOURCE or (not allow_empty and not source.strip()):
             raise ValueError()
     except (ValueError, KeyError, TypeError, RecursionError):
         raise HTTPException(422, "Podaj kod C++ o rozmiarze do 64 KiB.") from None
+    return source
+
+
+def check_lesson_id(lesson_id):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", lesson_id):
+        raise HTTPException(404, "Nieznana lekcja.")
+
+
+@api.get("/api/lessons/{lesson_id}/save")
+async def get_lesson_save(lesson_id: str):
+    check_lesson_id(lesson_id)
+    row = api.state.db.execute("SELECT source FROM lesson_saves WHERE id=?", (lesson_id,)).fetchone()
+    return {"source": row[0] if row else None}
+
+
+@api.put("/api/lessons/{lesson_id}/save")
+async def put_lesson_save(lesson_id: str, request: Request):
+    check_lesson_id(lesson_id)
+    source = await read_source(request, allow_empty=True)
+    api.state.db.execute("INSERT INTO lesson_saves (id,source) VALUES (?,?) "
+                         "ON CONFLICT(id) DO UPDATE SET source=excluded.source", (lesson_id, source))
+    return {"source": source}
+
+
+@api.delete("/api/lessons/{lesson_id}/save")
+async def delete_lesson_save(lesson_id: str, request: Request):
+    check_lesson_id(lesson_id)
+    check_origin(request)
+    api.state.db.execute("DELETE FROM lesson_saves WHERE id=?", (lesson_id,))
+    return {"source": None}
+
+
+@api.post("/api/builds", status_code=202)
+@api.post("/api/builds/fast", status_code=202)
+async def submit(request: Request):
+    source = await read_source(request)
     db = api.state.db
     mode = "fast" if request.url.path == "/api/builds/fast" else "docker"
     cache_key = None
