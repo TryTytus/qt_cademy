@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
+import { Collapsible, CollapsiblePanel } from '@ui-sdk/react/collapsible'
+import { ListTodo, ListTree, Play, Zap } from 'lucide-react'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
@@ -145,37 +146,47 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, taskOpen, 
   }
 
   return <>
-    <div className="lab-toolbar">
-      <div className="lesson-heading">
+    <div className="lab-toolbar" role="group" aria-label="Narzędzia lekcji">
+      <div className="sidebar-actions">
+        <Button className="sidebar-toggle" aria-label="Zadanie" title="Zadanie"
+          aria-expanded={taskOpen} aria-controls="lesson-task" onClick={() => setTaskOpen(open => !open)}>
+          <ListTodo size={16} aria-hidden="true" />
+        </Button>
+        <Button className="sidebar-toggle" aria-label="Plan lekcji" title="Plan lekcji"
+          aria-expanded={planOpen} aria-controls="lesson-plan" onClick={() => setPlanOpen(open => !open)}>
+          <ListTree size={16} aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="lesson-heading" title={`Lekcja ${lessonIndex + 1} z ${lessons.length} · ${lesson.title}`}>
         <span className="lesson-id">Lekcja {lessonIndex + 1} z {lessons.length}</span>
+        <span className="lesson-divider" aria-hidden="true">/</span>
         <h1>{lesson.title}</h1>
       </div>
       <div className="build-actions">
-        <Button className="lab-run" onClick={() => run('docker')} disabled={busy || empty} title="Kompiluj w Dockerze">
-          <span className="play-icon" aria-hidden="true" />
-          {busy && activeMode === 'docker' ? 'Budowanie…' : 'Uruchom'}
+        <Button className="lab-run" onClick={() => run('docker')} disabled={busy || empty}
+          aria-label="Uruchom w Dockerze" title="Uruchom w Dockerze">
+          <Play size={14} aria-hidden="true" />
+          <span>{busy && activeMode === 'docker' ? 'Budowanie…' : 'Uruchom'}</span>
         </Button>
-        <Button className="lab-run fast-run" onClick={() => run('fast')} disabled={busy || empty} title="Kompiluj lokalnie na Macu">
-          {busy && activeMode === 'fast' ? 'Budowanie…' : 'Szybki build'}
+        <Button className="lab-run fast-run" onClick={() => run('fast')} disabled={busy || empty}
+          aria-label="Szybki build" title="Szybki build lokalnie na Macu">
+          <Zap size={14} aria-hidden="true" />
+          <span>{busy && activeMode === 'fast' ? 'Budowanie…' : 'Szybki build'}</span>
         </Button>
       </div>
     </div>
     <main className="lab-workspace">
-      <aside className="lab-sidebar" data-open={taskOpen || planOpen ? '' : undefined} aria-label="Materiały lekcji">
-        <Collapsible className="sidebar-disclosure" open={taskOpen} onOpenChange={setTaskOpen}>
-          <CollapsibleTrigger className="sidebar-toggle">
-            Zadanie <span className="disclosure-icon" aria-hidden="true" />
-          </CollapsibleTrigger>
-          <CollapsiblePanel className="task-sidebar" role="region" aria-label="Zadanie">
+      <aside className="lab-sidebar" hidden={!taskOpen && !planOpen} aria-label="Materiały lekcji">
+        <Collapsible className="sidebar-disclosure" open={taskOpen}>
+          <CollapsiblePanel className="task-sidebar" id="lesson-task" role="region" aria-labelledby="task-heading" keepMounted>
+            <h2 className="sidebar-heading" id="task-heading"><ListTodo size={15} aria-hidden="true" /> Zadanie</h2>
             {lesson.task}
           </CollapsiblePanel>
         </Collapsible>
-        <Collapsible className="sidebar-disclosure" open={planOpen} onOpenChange={setPlanOpen}>
-          <CollapsibleTrigger className="sidebar-toggle">
-            Plan lekcji <span className="disclosure-icon" aria-hidden="true" />
-          </CollapsibleTrigger>
-          <CollapsiblePanel className="plan-sidebar" keepMounted>
-            <nav aria-label="Plan lekcji">
+        <Collapsible className="sidebar-disclosure" open={planOpen}>
+          <CollapsiblePanel className="plan-sidebar" id="lesson-plan" keepMounted>
+            <nav aria-labelledby="plan-heading">
+              <h2 className="sidebar-heading" id="plan-heading"><ListTree size={15} aria-hidden="true" /> Plan lekcji</h2>
               <ol className="lesson-list">
                 {lessons.map((item, index) => <li key={item.id}>
                   <button type="button" aria-current={index === lessonIndex ? 'step' : undefined}
