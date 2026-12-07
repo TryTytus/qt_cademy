@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
@@ -6,6 +8,17 @@ import { lessons } from './lessons.jsx'
 import './qt.css'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
+
+monaco.editor.defineTheme('qt-lab-dark', {
+  base: 'vs-dark', inherit: true, rules: [],
+  colors: {
+    'editor.background': '#141414',
+    'editor.lineHighlightBackground': '#222222',
+    'editorLineNumber.foreground': '#8c8c8c',
+    'editorLineNumber.activeForeground': '#dedede',
+    'editorCursor.foreground': '#9ac2ff',
+  },
+})
 
 const phases = {
   idle: 'Gotowy do kompilacji', queued: 'W kolejce', building: 'Kompilowanie…',
@@ -25,23 +38,22 @@ async function request(path, options) {
 export default function QtLab() {
   const [lessonIndex, setLessonIndex] = useState(0)
   const [planOpen, setPlanOpen] = useState(false)
-  const [taskOpen, setTaskOpen] = useState(false)
+  const [taskOpen, setTaskOpen] = useState(true)
   const drafts = useRef(new Map())
   const lesson = lessons[lessonIndex]
 
   return <div className="lab">
     <header className="lab-header">
-      <div className="lab-brand"><b aria-hidden="true">Qt</b> Widgets Lab</div>
+      <div className="lab-brand"><b aria-hidden="true">Qt</b> Qt Widgets Lab</div>
       <span className="lab-platform">C++ / WebAssembly</span>
     </header>
     <LessonWorkspace key={lesson.id} lesson={lesson} lessonIndex={lessonIndex}
       selectLesson={setLessonIndex} drafts={drafts.current}
-      planOpen={planOpen} togglePlan={() => setPlanOpen(open => !open)}
-      taskOpen={taskOpen} toggleTask={() => setTaskOpen(open => !open)} />
+      taskOpen={taskOpen} setTaskOpen={setTaskOpen} planOpen={planOpen} setPlanOpen={setPlanOpen} />
   </div>
 }
 
-function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, planOpen, togglePlan, taskOpen, toggleTask }) {
+function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, taskOpen, setTaskOpen, planOpen, setPlanOpen }) {
   const host = useRef(null)
   const editor = useRef(null)
   const running = useRef(false)
@@ -58,7 +70,7 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, planOpen, 
   useEffect(() => {
     document.title = `${lesson.title} · Qt Lab`
     const view = monaco.editor.create(host.current, {
-      value: drafts.get(lesson.id) ?? lesson.source, language: 'cpp', theme: 'vs-dark', automaticLayout: true,
+      value: drafts.get(lesson.id) ?? lesson.source, language: 'cpp', theme: 'qt-lab-dark', automaticLayout: true,
       ariaLabel: 'Kod C++ w pliku main.cpp', minimap: { enabled: false },
       fontSize: 13, lineHeight: 21, lineNumbersMinChars: 3, tabSize: 4,
       scrollBeyondLastLine: false, folding: false, padding: { top: 14 },
@@ -134,41 +146,46 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, planOpen, 
 
   return <>
     <div className="lab-toolbar">
-      <div className="sidebar-actions">
-        <button type="button" className="sidebar-toggle" aria-expanded={planOpen} aria-controls="lesson-plan" onClick={togglePlan}>
-          Plan lekcji
-        </button>
-        <button type="button" className="sidebar-toggle" aria-expanded={taskOpen} aria-controls="lesson-task" onClick={toggleTask}>
-          Zadanie
-        </button>
-      </div>
       <div className="lesson-heading">
         <span className="lesson-id">Lekcja {lessonIndex + 1} z {lessons.length}</span>
         <h1>{lesson.title}</h1>
       </div>
       <div className="build-actions">
-        <button className="lab-run" onClick={() => run('docker')} disabled={busy || empty} title="Kompiluj w Dockerze">
-          <span aria-hidden="true">▷</span> {busy && activeMode === 'docker' ? 'Budowanie…' : 'Uruchom'}</button>
-        <button className="lab-run fast-run" onClick={() => run('fast')} disabled={busy || empty} title="Kompiluj lokalnie na Macu">
-          {busy && activeMode === 'fast' ? 'Budowanie…' : 'Szybki build'}</button>
+        <Button className="lab-run" onClick={() => run('docker')} disabled={busy || empty} title="Kompiluj w Dockerze">
+          <span className="play-icon" aria-hidden="true" />
+          {busy && activeMode === 'docker' ? 'Budowanie…' : 'Uruchom'}
+        </Button>
+        <Button className="lab-run fast-run" onClick={() => run('fast')} disabled={busy || empty} title="Kompiluj lokalnie na Macu">
+          {busy && activeMode === 'fast' ? 'Budowanie…' : 'Szybki build'}
+        </Button>
       </div>
     </div>
     <main className="lab-workspace">
-      <aside className="lab-sidebar plan-sidebar" id="lesson-plan" aria-labelledby="plan-title" hidden={!planOpen}>
-        <h2 id="plan-title">Plan lekcji</h2>
-        <nav aria-labelledby="plan-title">
-          <ol className="lesson-list">
-            {lessons.map((item, index) => <li key={item.id}>
-              <button type="button" aria-current={index === lessonIndex ? 'step' : undefined}
-                autoFocus={planOpen && index === lessonIndex}
-                onClick={() => selectLesson(index)}>{item.title}</button>
-            </li>)}
-          </ol>
-        </nav>
-      </aside>
-      <aside className="lab-sidebar task-sidebar" id="lesson-task" aria-labelledby="task-title" hidden={!taskOpen}>
-        <h2 id="task-title">Zadanie</h2>
-        {lesson.task}
+      <aside className="lab-sidebar" data-open={taskOpen || planOpen ? '' : undefined} aria-label="Materiały lekcji">
+        <Collapsible className="sidebar-disclosure" open={taskOpen} onOpenChange={setTaskOpen}>
+          <CollapsibleTrigger className="sidebar-toggle">
+            Zadanie <span className="disclosure-icon" aria-hidden="true" />
+          </CollapsibleTrigger>
+          <CollapsiblePanel className="task-sidebar" role="region" aria-label="Zadanie">
+            {lesson.task}
+          </CollapsiblePanel>
+        </Collapsible>
+        <Collapsible className="sidebar-disclosure" open={planOpen} onOpenChange={setPlanOpen}>
+          <CollapsibleTrigger className="sidebar-toggle">
+            Plan lekcji <span className="disclosure-icon" aria-hidden="true" />
+          </CollapsibleTrigger>
+          <CollapsiblePanel className="plan-sidebar" keepMounted>
+            <nav aria-label="Plan lekcji">
+              <ol className="lesson-list">
+                {lessons.map((item, index) => <li key={item.id}>
+                  <button type="button" aria-current={index === lessonIndex ? 'step' : undefined}
+                    autoFocus={planOpen && index === lessonIndex}
+                    onClick={() => selectLesson(index)}>{item.title}</button>
+                </li>)}
+              </ol>
+            </nav>
+          </CollapsiblePanel>
+        </Collapsible>
       </aside>
       <div className="lab-panes">
         <section className="lab-pane"><header><h2>Edytor</h2><span>main.cpp</span></header>
