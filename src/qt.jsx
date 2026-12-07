@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/react/resizable'
-import { Braces, CodeXml, ListTodo, ListTree, Monitor, Play, RotateCcw, Save, Zap } from 'lucide-react'
+import { ListTodo, ListTree, Monitor, Play, RotateCcw, Save, Zap } from 'lucide-react'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
@@ -67,7 +67,6 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, sidebar, t
   const running = useRef(false)
   const controller = useRef(null)
   const [phase, setPhase] = useState('idle')
-  const [activeMode, setActiveMode] = useState(null)
   const [timing, setTiming] = useState('')
   const [diagnostic, setDiagnostic] = useState('')
   const [preview, setPreview] = useState(null)
@@ -174,7 +173,6 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, sidebar, t
     const model = editor.current.getModel()
     const version = model.getVersionId()
     const started = performance.now()
-    setActiveMode(mode)
     setTiming('')
     setPhase('queued')
     setDiagnostic('')
@@ -240,13 +238,13 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, sidebar, t
       <div className="build-actions">
         <Button className="lab-run" onClick={() => run('docker')} disabled={busy || empty || saveAction === 'loading' || saveAction === 'reset'}
           aria-label="Uruchom w Dockerze" title="Uruchom w Dockerze">
-          <Play size={14} aria-hidden="true" />
-          <span>{busy && activeMode === 'docker' ? 'Budowanie…' : 'Uruchom'}</span>
+          <Play size={12} aria-hidden="true" />
+          <span>Uruchom</span>
         </Button>
         <Button className="lab-run fast-run" onClick={() => run('fast')} disabled={busy || empty || saveAction === 'loading' || saveAction === 'reset'}
           aria-label="Szybki build" title="Szybki build lokalnie na Macu">
-          <Zap size={14} aria-hidden="true" />
-          <span>{busy && activeMode === 'fast' ? 'Budowanie…' : 'Szybki build'}</span>
+          <Zap size={12} aria-hidden="true" />
+          <span>Szybki build</span>
         </Button>
       </div>
     </div>
@@ -300,10 +298,17 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, sidebar, t
               minSize={stacked ? '180px' : '200px'}>
               <header><h2 id="preview-title">Podgląd</h2>
                 <span>{preview ? 'Build ' + preview.id.slice(0, 8) : 'Qt Widgets'}</span></header>
-              <div className="preview-area">{preview
-                ? <iframe key={preview.run} title="Skompilowana aplikacja Qt" sandbox="allow-scripts allow-same-origin" src={preview.url} />
-                : <PreviewTree phase={phase} busy={busy} />}</div>
-              {preview && (revision !== preview.version || phase === 'failed') &&
+              <div className="preview-area">
+                {preview && <iframe key={preview.run} title="Skompilowana aplikacja Qt"
+                  tabIndex={busy ? -1 : undefined} aria-hidden={busy || undefined}
+                  sandbox="allow-scripts allow-same-origin" src={preview.url} />}
+                {busy && <BuildAnimation queued={phase === 'queued'} />}
+                {!busy && !preview && <div className="preview-empty">
+                  <Monitor size={22} aria-hidden="true" />
+                  <p>{phase === 'failed' ? 'Sprawdź wynik kompilacji.' : 'Uruchom kompilację, aby otworzyć okno Qt.'}</p>
+                </div>}
+              </div>
+              {!busy && preview && (revision !== preview.version || phase === 'failed') &&
                 <div className="previous">Podgląd ostatniej udanej kompilacji.</div>}
             </ResizablePanel>
           </Resizable>
@@ -318,13 +323,9 @@ function LessonWorkspace({ lesson, lessonIndex, selectLesson, drafts, sidebar, t
   </>
 }
 
-function PreviewTree({ phase, busy }) {
-  return <div className="preview-empty">
-    <ul className="preview-tree" aria-label="Etapy podglądu" data-phase={phase}>
-      <li className="tree-source"><CodeXml size={15} aria-hidden="true" /> main.cpp</li>
-      <li className="tree-branch"><Braces size={15} aria-hidden="true" /> WebAssembly</li>
-      <li className="tree-branch tree-output"><Monitor size={15} aria-hidden="true" /> Okno Qt Widgets</li>
-    </ul>
-    <p>{busy ? 'Kompilowanie aplikacji…' : phase === 'failed' ? 'Sprawdź wynik kompilacji.' : 'Uruchom kompilację, aby otworzyć okno Qt.'}</p>
+function BuildAnimation({ queued }) {
+  return <div className="preview-building">
+    <div className="build-animation" aria-hidden="true"><i /><i /><i /></div>
+    <p>{queued ? 'W kolejce do kompilacji' : 'Kompilowanie do WebAssembly'}</p>
   </div>
 }
