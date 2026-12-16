@@ -1,3 +1,3 @@
 # Podsumowanie sesji 3
 
-Przygotowano niezależne ćwiczenie Qt 6 Widgets dotyczące filtrowania zgłoszeń serwisowych za pomocą QComboBox.
+Przygotowano ćwiczenie z QLineEdit: filtrowanie archiwum nagrań w trakcie pisania, z licznikiem wyników i obsługą pustej listy. Plik zawiera polecenie, scenariusze ręcznej weryfikacji i kompletny starter main.cpp.

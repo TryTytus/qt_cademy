@@ -1,3 +1,3 @@
 # Podsumowanie sesji 4
 
-Przygotowano niezależne ćwiczenie z QLineEdit dotyczące edycji i walidacji danych klienta.
+Przygotowano ćwiczenie z QComboBox: filtrowanie archiwum nagrań terenowych według siedliska. Plik zawiera instrukcję, scenariusze ręcznej weryfikacji i kompletny starter main.cpp.
